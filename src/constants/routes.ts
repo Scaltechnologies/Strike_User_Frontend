@@ -23,6 +23,7 @@ export const ROUTES = {
   PROFILE_EDIT: '/profile/edit' as const,
   SEARCH: '/search' as const,
   SUPPORT: '/support' as const,
+  SUPPORT_CHAT: '/support/chat' as const,
   LEGAL: {
     TERMS: '/legal/terms' as const,
     PRIVACY: '/legal/privacy' as const,

@@ -59,7 +59,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const onProfileEdit = (segments as string[])[0] === 'profile' && (segments as string[])[1] === 'edit';
     // Terms / Privacy are linked from the login screen, so they must stay
     // readable while signed out — and must not bounce a signed-in user either.
-    const onPublicPage = (segments as string[])[0] === 'legal';
+    // Help & Support too: anyone stuck (even before signing in) must be able to reach us.
+    const onPublicPage = ['legal', 'support'].includes((segments as string[])[0]);
 
     if (onPublicPage) return;
     if (!isAuthenticated && !inAuthGroup) {

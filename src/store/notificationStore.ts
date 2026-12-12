@@ -3,7 +3,7 @@
 
 import { create } from 'zustand';
 
-export type NotificationType = 'success' | 'error' | 'info' | 'warning';
+export type NotificationType = 'success' | 'error' | 'info' | 'warning' | 'chat';
 
 export interface NotificationBannerItem {
   id: string;
@@ -11,6 +11,8 @@ export interface NotificationBannerItem {
   message?: string;
   type: NotificationType;
   duration: number;
+  /** Where tapping the banner goes (e.g. the support chat); without it a tap just dismisses. */
+  route?: string;
 }
 
 interface NotificationState {

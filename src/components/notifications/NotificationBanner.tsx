@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AlertTriangle, Bell, CheckCircle2, XCircle } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { AlertTriangle, Bell, CheckCircle2, MessageCircle, XCircle } from 'lucide-react-native';
 import { useNotificationStore, type NotificationBannerItem, type NotificationType } from '@/store/notificationStore';
 import { ManropeWeights } from '@/constants/theme';
 
@@ -14,6 +15,7 @@ const TYPE_CONFIG: Record<NotificationType, { color: string; soft: string; Icon:
   error:   { color: '#C0261A', soft: '#FEF0EE', Icon: XCircle },
   warning: { color: '#946200', soft: '#FFF5E0', Icon: AlertTriangle },
   info:    { color: '#0369A1', soft: '#EFF6FF', Icon: Bell },
+  chat:    { color: '#16A34A', soft: '#E8F8EE', Icon: MessageCircle },
 };
 
 export function NotificationBanner() {
@@ -66,7 +68,14 @@ export function NotificationBanner() {
   return (
     <View style={[styles.wrap, { top: insets.top + 8 }]} pointerEvents="box-none">
       <Animated.View style={[styles.card, { opacity, transform: [{ translateY }] }]}>
-        <Pressable style={styles.pressable} onPress={() => handleDismiss(current.id)}>
+        <Pressable
+          style={styles.pressable}
+          onPress={() => {
+            const route = current.route;
+            handleDismiss(current.id);
+            if (route) router.push(route as never);
+          }}
+        >
           <View style={[styles.iconWrap, { backgroundColor: soft }]}>
             <Icon size={20} color={color} strokeWidth={2.2} />
           </View>

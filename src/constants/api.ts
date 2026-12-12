@@ -15,6 +15,13 @@ export const API_ENDPOINTS = {
   // Update once the real contract is confirmed. See maintenanceStore.ts.
   APP: {
     STATUS: `${P}/app/status`,
+    // Public Help & Support details (phone, WhatsApp, email, hours, FAQs), edited from the admin panel.
+    SUPPORT: `${P}/app/support`,
+    CHAT: `${P}/app/chat`,
+    CHAT_MESSAGES: `${P}/app/chat/messages`,
+    CHAT_READ: `${P}/app/chat/read`,
+    CHAT_TYPING: `${P}/app/chat/typing`,
+    CHAT_UNREAD: `${P}/app/chat/unread`,
   },
 
   AUTH: {

@@ -35,6 +35,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '@/store/authStore';
 import { useProfile, useUpdateProfile, useUploadAvatar } from '@/hooks/useProfile';
+import { useChatUnread } from '@/hooks/useSupportChat';
 import type { Gender } from '@/types/user';
 import { useMyActiveSubscriptions } from '@/hooks/useSubscriptions';
 import { useUserRedemptions } from '@/hooks/useRedemptions';
@@ -201,7 +202,7 @@ function Divider() {
 // ── Menu Item ──────────────────────────────────────────────────────────────────
 
 function MenuItem({
-  icon, iconBg, label, sub, onPress, badge, danger = false, disabled = false,
+  icon, iconBg, label, sub, onPress, badge, badgeNew = false, danger = false, disabled = false,
 }: {
   icon: React.ReactNode;
   iconBg: string;
@@ -209,6 +210,8 @@ function MenuItem({
   sub?: string;
   onPress?: () => void;
   badge?: string;
+  /** Green "new" badge instead of the grey one. */
+  badgeNew?: boolean;
   danger?: boolean;
   disabled?: boolean;
 }) {
@@ -226,8 +229,8 @@ function MenuItem({
         {sub ? <Text style={styles.menuSub}>{sub}</Text> : null}
       </View>
       {badge ? (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{badge}</Text>
+        <View style={[styles.badge, badgeNew && styles.badgeNew]}>
+          <Text style={[styles.badgeText, badgeNew && styles.badgeNewText]}>{badge}</Text>
         </View>
       ) : (
         <ChevronRight size={16} color={disabled ? C.skeleton : C.muted} strokeWidth={1.8} />
@@ -579,6 +582,7 @@ function LogoutSuccessOverlay({ visible }: { visible: boolean }) {
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const chatUnread = useChatUnread().data?.unread ?? 0;
   const { userId, clearAuth } = useAuthStore();
 
   const { data: profile, isLoading: profileLoading, error: profileError } = useProfile();
@@ -801,9 +805,10 @@ export default function ProfileScreen() {
               icon={<HelpCircle size={17} color="#B45309" strokeWidth={1.9} />}
               iconBg="#FFFBEB"
               label="Help & Support"
-              sub="FAQs and contact"
-              badge="Soon"
-              disabled
+              sub="Chat with us, call, WhatsApp, email and FAQs"
+              badge={chatUnread > 0 ? `${chatUnread} new` : undefined}
+              badgeNew
+              onPress={() => router.push(ROUTES.SUPPORT as never)}
             />
           </View>
         </FadeInView>
@@ -1102,6 +1107,8 @@ const styles = StyleSheet.create({
     borderColor: C.border,
   },
   badgeText: { fontSize: 11, fontWeight: '600', fontFamily: ManropeWeights.semiBold, color: C.muted },
+  badgeNew: { backgroundColor: '#16A34A' },
+  badgeNewText: { color: '#FFFFFF' },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: C.border,

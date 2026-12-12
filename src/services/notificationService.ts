@@ -40,6 +40,10 @@ export interface NotifyOptions {
   message?: string;
   type?: NotificationType;
   duration?: number;
+  /** Where tapping the in-app banner goes. */
+  route?: string;
+  /** 'chat' plays the support-chat message sound on its own Android channel. */
+  sound?: 'default' | 'chat';
 }
 
 type NotificationsModule = typeof NotificationsNamespace;
@@ -52,6 +56,19 @@ const OS_NOTIFICATIONS_SUPPORTED = !(Platform.OS === 'android' && isRunningInExp
 // puts in the FCM payload's android.notification.sound / apns.payload.aps.sound so
 // background/killed-state pushes play the same dedicated chime, not the OS default.
 const NOTIFICATION_SOUND = 'notify.wav';
+
+// Support chat replies (push type SUPPORT_CHAT) ring with their own message sound on their own
+// Android channel, so customers can tell a chat reply from other Strike notifications. Must match
+// notification-service's EventNotificationServiceImpl (channel "support_chat", sound "chat_message").
+const CHAT_CHANNEL_ID = 'support_chat';
+const CHAT_SOUND = 'chat_message.wav';
+
+// True while the chat screen is on screen: replies then just appear in the conversation (the
+// screen plays its own soft sound) instead of also popping a banner over it.
+let chatScreenOpen = false;
+export function setChatScreenOpen(open: boolean) {
+  chatScreenOpen = open;
+}
 
 let modulePromise: Promise<NotificationsModule> | null = null;
 
@@ -86,6 +103,13 @@ export async function initNotifications() {
       name: 'Strike Alerts',
       importance: mod.AndroidImportance.HIGH,
       sound: NOTIFICATION_SOUND,
+    });
+    await mod.setNotificationChannelAsync(CHAT_CHANNEL_ID, {
+      name: 'Support chat',
+      description: 'Replies from the Strike team',
+      importance: mod.AndroidImportance.HIGH,
+      sound: CHAT_SOUND,
+      vibrationPattern: [0, 120, 80, 120],
     });
   }
 
@@ -268,6 +292,14 @@ export async function initRemoteMessaging() {
 
   onMessage(messaging, (message) => {
     const title = message.notification?.title;
+    if (message.data?.type === 'SUPPORT_CHAT') {
+      // Pull the new reply into the conversation / unread badge right away.
+      void queryClient.invalidateQueries({ queryKey: ['support-chat'] });
+      if (!chatScreenOpen && title) {
+        notify({ title, message: message.notification?.body, type: 'chat', route: '/support/chat', sound: 'chat', duration: 5000 });
+      }
+      return;
+    }
     if (title) notify({ title, message: message.notification?.body });
 
     // The backend already persisted this event's InAppNotification row before
@@ -301,9 +333,9 @@ export async function initRemoteMessaging() {
 // app/notifications.tsx); this can fire for purely client-side confirmations
 // that have no backend row at all (e.g. checkout's immediate "Payment
 // Successful" toast), so it deliberately doesn't persist anything itself.
-export function notify({ title, message, type = 'info', duration = 3500 }: NotifyOptions) {
+export function notify({ title, message, type = 'info', duration = 3500, route, sound = 'default' }: NotifyOptions) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  useNotificationStore.getState().push({ id, title, message, type, duration });
+  useNotificationStore.getState().push({ id, title, message, type, duration, route });
 
   const modPromise = loadNotifications();
   if (!modPromise) return;
@@ -311,8 +343,8 @@ export function notify({ title, message, type = 'info', duration = 3500 }: Notif
   void modPromise
     .then((mod) =>
       mod.scheduleNotificationAsync({
-        content: { title, body: message, sound: NOTIFICATION_SOUND },
-        trigger: null,
+        content: { title, body: message, sound: sound === 'chat' ? CHAT_SOUND : NOTIFICATION_SOUND },
+        trigger: sound === 'chat' && Platform.OS === 'android' ? { channelId: CHAT_CHANNEL_ID } : null,
       }),
     )
     .catch(() => {

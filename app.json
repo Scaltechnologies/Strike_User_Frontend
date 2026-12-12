@@ -73,7 +73,7 @@
         {
           "icon": "./assets/images/notification-icon.png",
           "color": "#E32622",
-          "sounds": ["./assets/sounds/notify.wav"]
+          "sounds": ["./assets/sounds/notify.wav", "./assets/sounds/chat_message.wav"]
         }
       ],
       "@react-native-firebase/app",
