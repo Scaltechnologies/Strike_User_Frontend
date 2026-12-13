@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useAndroidKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
@@ -208,6 +209,7 @@ export default function SupportChatScreen() {
   const router = useRouter();
   // Optional pre-filled message, e.g. from Privacy & Security's account-deletion request.
   const { draft } = useLocalSearchParams<{ draft?: string }>();
+  const keyboardHeight = useAndroidKeyboardHeight();
   const qc = useQueryClient();
   const signedIn = useAuthStore((s) => s.isAuthenticated);
   const profile = useProfile(signedIn);
@@ -512,6 +514,8 @@ export default function SupportChatScreen() {
             </Pressable>
           </Animated.View>
         </View>
+        {/* Android: lift the composer above the keyboard (see useAndroidKeyboardHeight). */}
+        {keyboardHeight > 0 ? <View style={{ height: keyboardHeight }} /> : null}
       </KeyboardAvoidingView>
 
       <Modal visible={!!viewer} transparent animationType="fade" onRequestClose={() => setViewer(null)}>

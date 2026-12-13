@@ -51,47 +51,47 @@ export interface NotificationDisplayConfig {
   route: string;
 }
 
-const GREEN  = { color: '#1C7A3C', soft: '#EAF7EF', gradient: ['#34C77B', '#15803D'] as const };
-const RED    = { color: '#C0261A', soft: '#FEF0EE', gradient: ['#FF6B5B', '#C0261A'] as const };
-const AMBER  = { color: '#946200', soft: '#FFF5E0', gradient: ['#FFB547', '#D97706'] as const };
-const BLUE   = { color: '#0369A1', soft: '#EFF6FF', gradient: ['#4FB3FF', '#0369A1'] as const };
-const PURPLE = { color: '#6D28D9', soft: '#F3EEFF', gradient: ['#A78BFA', '#6D28D9'] as const };
-const PINK   = { color: '#BE185D', soft: '#FDEEF5', gradient: ['#F472B6', '#BE185D'] as const };
-const TEAL   = { color: '#0F766E', soft: '#E7F7F5', gradient: ['#2DD4BF', '#0F766E'] as const };
+// All tones come from Strike's warm brand family (red → orange → gold), so the
+// inbox looks like the rest of the app. Green is kept only for "it worked".
+const BRAND  = { color: '#C42D20', soft: '#FFF0EA', gradient: ['#FF7A45', '#D63527'] as const }; // cards, payments
+const SUNSET = { color: '#C2410C', soft: '#FFF3E6', gradient: ['#FFB547', '#FF6A3D'] as const }; // offers, news
+const EMBER  = { color: '#8E1F15', soft: '#FDEDEA', gradient: ['#E8453C', '#8E1F15'] as const }; // failed, rejected
+const GOLD   = { color: '#A16207', soft: '#FFF8E6', gradient: ['#FFD166', '#E08E0B'] as const }; // expiring, low balance
+const GREEN  = { color: '#15803D', soft: '#EDF9F1', gradient: ['#3DCB7F', '#1E9E5A'] as const }; // success
 
 export const DEFAULT_NOTIFICATION_DISPLAY: NotificationDisplayConfig = {
-  Icon: Bell, ...BLUE, priority: 'normal', category: 'updates', cta: 'View', route: ROUTES.NOTIFICATIONS,
+  Icon: Bell, ...BRAND, priority: 'normal', category: 'updates', cta: 'View', route: ROUTES.NOTIFICATIONS,
 };
 
 const DISPLAY_MAP: Partial<Record<string, NotificationDisplayConfig>> = {
   // ── Cards / subscriptions ──
   SUBSCRIPTION_PURCHASED: { Icon: CreditCard, ...GREEN, priority: 'normal', category: 'cards', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
-  SUBSCRIPTION_EXPIRED:   { Icon: Clock, ...AMBER, priority: 'important', category: 'cards', cta: 'Renew card', route: ROUTES.TABS.CARDS },
-  LOW_BALANCE:            { Icon: Wallet, ...AMBER, priority: 'important', category: 'cards', cta: 'Check balance', route: ROUTES.TABS.CARDS },
+  SUBSCRIPTION_EXPIRED:   { Icon: Clock, ...GOLD, priority: 'important', category: 'cards', cta: 'Renew card', route: ROUTES.TABS.CARDS },
+  LOW_BALANCE:            { Icon: Wallet, ...GOLD, priority: 'important', category: 'cards', cta: 'Check balance', route: ROUTES.TABS.CARDS },
 
   // ── Redemptions (the History tab lists every redemption) ──
   REDEMPTION_PROCESSED: { Icon: CheckCircle2, ...GREEN, priority: 'normal', category: 'cards', cta: 'View redemption', route: ROUTES.TABS.HISTORY },
-  REDEMPTION_EXPIRED:   { Icon: Clock, ...AMBER, priority: 'normal', category: 'cards', cta: 'View history', route: ROUTES.TABS.HISTORY },
-  REDEMPTION_REJECTED:  { Icon: XCircle, ...RED, priority: 'important', category: 'cards', cta: 'See why', route: ROUTES.TABS.HISTORY },
+  REDEMPTION_EXPIRED:   { Icon: Clock, ...GOLD, priority: 'normal', category: 'cards', cta: 'View history', route: ROUTES.TABS.HISTORY },
+  REDEMPTION_REJECTED:  { Icon: XCircle, ...EMBER, priority: 'important', category: 'cards', cta: 'See why', route: ROUTES.TABS.HISTORY },
 
   // ── Payments ──
-  PAYMENT_CREATED:   { Icon: CreditCard, ...BLUE, priority: 'normal', category: 'payments', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
+  PAYMENT_CREATED:   { Icon: CreditCard, ...BRAND, priority: 'normal', category: 'payments', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
   PAYMENT_SUCCESS:   { Icon: CheckCircle2, ...GREEN, priority: 'normal', category: 'payments', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
-  PAYMENT_FAILED:    { Icon: XCircle, ...RED, priority: 'important', category: 'payments', cta: 'Try again', route: ROUTES.TABS.CARDS },
-  PAYMENT_CANCELLED: { Icon: XCircle, ...RED, priority: 'normal', category: 'payments', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
-  PAYMENT_DISPUTED:  { Icon: ShieldAlert, ...AMBER, priority: 'important', category: 'payments', cta: 'Get help', route: ROUTES.SUPPORT },
-  REFUND_COMPLETED:  { Icon: RefreshCw, ...TEAL, priority: 'normal', category: 'payments', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
-  PAY_AT_STORE_CREATED:   { Icon: QrCode, ...PURPLE, priority: 'important', category: 'payments', cta: 'Show my code', route: ROUTES.TABS.CARDS },
-  PAY_AT_STORE_CANCELLED: { Icon: XCircle, ...RED, priority: 'normal', category: 'payments', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
-  PAY_AT_STORE_EXPIRED:   { Icon: Clock, ...AMBER, priority: 'normal', category: 'payments', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
+  PAYMENT_FAILED:    { Icon: XCircle, ...EMBER, priority: 'important', category: 'payments', cta: 'Try again', route: ROUTES.TABS.CARDS },
+  PAYMENT_CANCELLED: { Icon: XCircle, ...EMBER, priority: 'normal', category: 'payments', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
+  PAYMENT_DISPUTED:  { Icon: ShieldAlert, ...GOLD, priority: 'important', category: 'payments', cta: 'Get help', route: ROUTES.SUPPORT },
+  REFUND_COMPLETED:  { Icon: RefreshCw, ...GREEN, priority: 'normal', category: 'payments', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
+  PAY_AT_STORE_CREATED:   { Icon: QrCode, ...BRAND, priority: 'important', category: 'payments', cta: 'Show my code', route: ROUTES.TABS.CARDS },
+  PAY_AT_STORE_CANCELLED: { Icon: XCircle, ...EMBER, priority: 'normal', category: 'payments', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
+  PAY_AT_STORE_EXPIRED:   { Icon: Clock, ...GOLD, priority: 'normal', category: 'payments', cta: 'Open my cards', route: ROUTES.TABS.CARDS },
 
   // ── Offers / news ──
-  COUPON_ISSUED:    { Icon: BadgePercent, ...PINK, priority: 'normal', category: 'offers', cta: 'Explore offers', route: ROUTES.TABS.HOME },
+  COUPON_ISSUED:    { Icon: BadgePercent, ...SUNSET, priority: 'normal', category: 'offers', cta: 'Explore offers', route: ROUTES.TABS.HOME },
   COUPON_REDEEMED:  { Icon: Gift, ...GREEN, priority: 'normal', category: 'offers', cta: 'Explore offers', route: ROUTES.TABS.HOME },
-  BANNER_PUBLISHED: { Icon: Megaphone, ...PINK, priority: 'normal', category: 'offers', cta: 'See what’s new', route: ROUTES.TABS.HOME },
-  BANNER_PUSH:      { Icon: Sparkles, ...PINK, priority: 'normal', category: 'offers', cta: 'See what’s new', route: ROUTES.TABS.HOME },
-  ANNOUNCEMENT:     { Icon: Megaphone, ...PURPLE, priority: 'normal', category: 'updates', cta: 'Open app', route: ROUTES.TABS.HOME },
-  NEW_STORE:        { Icon: Store, ...TEAL, priority: 'normal', category: 'offers', cta: 'Explore', route: ROUTES.TABS.HOME },
+  BANNER_PUBLISHED: { Icon: Megaphone, ...SUNSET, priority: 'normal', category: 'offers', cta: 'See what’s new', route: ROUTES.TABS.HOME },
+  BANNER_PUSH:      { Icon: Sparkles, ...SUNSET, priority: 'normal', category: 'offers', cta: 'See what’s new', route: ROUTES.TABS.HOME },
+  ANNOUNCEMENT:     { Icon: Megaphone, ...BRAND, priority: 'normal', category: 'updates', cta: 'Open app', route: ROUTES.TABS.HOME },
+  NEW_STORE:        { Icon: Store, ...SUNSET, priority: 'normal', category: 'offers', cta: 'Explore', route: ROUTES.TABS.HOME },
 
   // ── Support ──
   SUPPORT_CHAT: { Icon: MessageCircle, color: '#128C7E', soft: '#E7F8F2', gradient: ['#25D366', '#128C7E'] as const, priority: 'important', category: 'support', cta: 'Open chat', route: ROUTES.SUPPORT_CHAT },

@@ -151,6 +151,33 @@ function RingingBell({ ringing }: { ringing: boolean }) {
   );
 }
 
+// ── Slowly drifting light in the hero ───────────────────────────────────────
+
+function HeroLights() {
+  const [t] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(t, { toValue: 1, duration: 5500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      Animated.timing(t, { toValue: 0, duration: 5500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [t]);
+  const drift = (dx: number, dy: number) => ({
+    transform: [
+      { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [0, dx] }) },
+      { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [0, dy] }) },
+    ],
+  });
+  return (
+    <>
+      <Animated.View style={[styles.heroBlobA, drift(-30, 16)]} pointerEvents="none" />
+      <Animated.View style={[styles.heroBlobB, drift(34, -12)]} pointerEvents="none" />
+      <Animated.View style={[styles.heroBlobC, drift(-18, -10)]} pointerEvents="none" />
+    </>
+  );
+}
+
 // ── Hero ──────────────────────────────────────────────────────────────────────
 
 function Hero({
@@ -169,9 +196,8 @@ function Hero({
   markingAll: boolean;
 }) {
   return (
-    <LinearGradient colors={[C.accent, C.accent2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
-      <View style={styles.heroBlobA} />
-      <View style={styles.heroBlobB} />
+    <LinearGradient colors={['#FF7A45', C.accent, C.accentDeep]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
+      <HeroLights />
       <View style={styles.heroTop}>
         <Pressable style={styles.heroBtn} onPress={onBack} hitSlop={10}>
           <ArrowLeft size={20} color="#fff" strokeWidth={2.2} />
@@ -245,6 +271,30 @@ function FilterBar({
   );
 }
 
+// ── Soft pulse behind unread icons ───────────────────────────────────────────
+
+function IconHalo({ color }: { color: string }) {
+  const [p] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(p, { toValue: 1, duration: 1600, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.delay(600),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [p]);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.iconHalo, {
+        backgroundColor: color,
+        opacity: p.interpolate({ inputRange: [0, 1], outputRange: [0.4, 0] }),
+        transform: [{ scale: p.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }],
+      }]}
+    />
+  );
+}
+
 // ── Row ───────────────────────────────────────────────────────────────────────
 
 function NotificationCard({ item, index, onPress }: { item: NotificationDto; index: number; onPress: () => void }) {
@@ -264,9 +314,12 @@ function NotificationCard({ item, index, onPress }: { item: NotificationDto; ind
           {!item.isRead && (
             <LinearGradient colors={d.gradient} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.cardStripe} />
           )}
-          <LinearGradient colors={d.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.iconTile}>
-            <Icon size={20} color="#fff" strokeWidth={2.2} />
-          </LinearGradient>
+          <View style={styles.iconBox}>
+            {!item.isRead && <IconHalo color={d.gradient[0]} />}
+            <LinearGradient colors={d.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.iconTile}>
+              <Icon size={20} color="#fff" strokeWidth={2.2} />
+            </LinearGradient>
+          </View>
 
           <View style={styles.cardBody}>
             <View style={styles.cardTitleLine}>
@@ -468,7 +521,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   heroBlobA: { position: 'absolute', width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(255,255,255,0.12)', top: -70, right: -40 },
-  heroBlobB: { position: 'absolute', width: 120, height: 120, borderRadius: 60, backgroundColor: 'rgba(255,255,255,0.08)', bottom: -50, left: 30 },
+  heroBlobB: { position: 'absolute', width: 130, height: 130, borderRadius: 65, backgroundColor: 'rgba(255,209,102,0.18)', bottom: -55, left: 20 },
+  heroBlobC: { position: 'absolute', width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.10)', top: 30, left: '48%' },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   heroBtn: {
     width: 38, height: 38, borderRadius: 12,
@@ -521,6 +575,8 @@ const styles = StyleSheet.create({
   },
   cardUnread: { borderColor: 'rgba(214,53,39,0.16)', backgroundColor: '#FFFCFB' },
   cardStripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
+  iconBox: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  iconHalo: { position: 'absolute', width: 44, height: 44, borderRadius: 14 },
   iconTile: { width: 44, height: 44, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
   cardBody: { flex: 1 },
   cardTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },

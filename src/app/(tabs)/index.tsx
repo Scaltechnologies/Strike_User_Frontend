@@ -1803,6 +1803,13 @@ export default function HomeScreen() {
     locationStatus === 'checking' || locationStatus === 'requesting' ||
     locationStatus === 'detecting' || locationStatus === 'updating';
   const isLocationReady = locationStatus === 'ready' && !!coords;
+  // Radius cap for store lists. While location is being re-detected (pull to
+  // refresh, app resume) keep capping by the last known position instead of
+  // briefly showing every store everywhere until detection finishes.
+  const distanceCapReady = !skipLocation && !!coords && (locationStatus === 'ready' || isLocating);
+  // No position known yet but one is on its way — show placeholders rather
+  // than an unfiltered, out-of-zone list.
+  const awaitingFirstLocation = !skipLocation && !coords && isLocating;
   const showPermissionBanner =
     !skipLocation &&
     (locationStatus === 'denied' || locationStatus === 'blocked' || locationStatus === 'error');
@@ -1832,8 +1839,8 @@ export default function HomeScreen() {
   const isSearching = debouncedQuery.trim().length >= 2;
   const { data: searchResults, isLoading: searchLoading } = useSearchStores(
     debouncedQuery,
-    locationReady && coords ? coords.latitude : undefined,
-    locationReady && coords ? coords.longitude : undefined,
+    distanceCapReady && coords ? coords.latitude : undefined,
+    distanceCapReady && coords ? coords.longitude : undefined,
   );
 
   const {
@@ -1888,8 +1895,8 @@ export default function HomeScreen() {
       return true;
     });
 
-    return attachDistanceAndCapRadius(dedupedStores, nearbyDistanceById, coords, locationReady);
-  }, [allStores, nearbyDistanceById, coords, locationReady]);
+    return attachDistanceAndCapRadius(dedupedStores, nearbyDistanceById, coords, distanceCapReady);
+  }, [allStores, nearbyDistanceById, coords, distanceCapReady]);
 
   // Stores actually within DEFAULT_RADIUS_KM (or all stores, when location
   // isn't ready and distance can't be known) — shared with BannerCarousel so
@@ -1909,9 +1916,9 @@ export default function HomeScreen() {
   // mean "nearest stores in this category", not "every store in this
   // category in whatever order the backend returned them".
   const homeCategoryStoresWithDistance = useMemo(() => {
-    const capped = attachDistanceAndCapRadius(homeCategoryStores ?? [], nearbyDistanceById, coords, locationReady);
+    const capped = attachDistanceAndCapRadius(homeCategoryStores ?? [], nearbyDistanceById, coords, distanceCapReady);
     return sortStores(capped, 'nearMe');
-  }, [homeCategoryStores, nearbyDistanceById, coords, locationReady]);
+  }, [homeCategoryStores, nearbyDistanceById, coords, distanceCapReady]);
 
   // "Starting from ₹X" needs the cheapest PURCHASABLE CARD per store (card-service),
   // not a menu item price — batched across every store currently on screen.
@@ -2200,7 +2207,7 @@ export default function HomeScreen() {
           <Text style={styles.homeCategoryClearText}>Clear</Text>
         </Pressable>
       </View>
-      {homeCategoryLoading
+      {homeCategoryLoading || awaitingFirstLocation
         ? renderSkeletons(2)
         : homeCategoryError
         ? (
@@ -2309,7 +2316,7 @@ export default function HomeScreen() {
               </View>
               {renderStoreList(
                 visibleStores,
-                allLoading,
+                allLoading || awaitingFirstLocation,
                 allError,
                 'No stores found',
                 'Check back soon — new stores are added regularly',
