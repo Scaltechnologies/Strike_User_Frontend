@@ -26,7 +26,7 @@ export const C = {
 
 // No photo banner — header is a plain text block. This is how far the user
 // scrolls past it before the top-bar title fades in.
-export const HEADER_FADE_OFFSET = 96;
+export const HEADER_FADE_OFFSET = 190;
 
 // Size of the small square map thumbnail beside the store name — a compact
 // preview, not a banner.

@@ -13,7 +13,7 @@ import {
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
@@ -206,6 +206,8 @@ function Bubble({ m, grouped, read, onImage, onRetry }: {
 
 export default function SupportChatScreen() {
   const router = useRouter();
+  // Optional pre-filled message, e.g. from Privacy & Security's account-deletion request.
+  const { draft } = useLocalSearchParams<{ draft?: string }>();
   const qc = useQueryClient();
   const signedIn = useAuthStore((s) => s.isAuthenticated);
   const profile = useProfile(signedIn);
@@ -224,7 +226,7 @@ export default function SupportChatScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => (typeof draft === 'string' ? draft : ''));
   const [photo, setPhoto] = useState<{ uri: string; mime: string } | null>(null);
   const [viewer, setViewer] = useState<string | null>(null);
 

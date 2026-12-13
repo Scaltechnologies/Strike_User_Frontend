@@ -796,9 +796,8 @@ export default function ProfileScreen() {
               icon={<Shield size={17} color="#15803D" strokeWidth={1.9} />}
               iconBg="#F0FDF4"
               label="Privacy & Security"
-              sub="Data and permissions"
-              badge="Soon"
-              disabled
+              sub="Permissions, your data and account"
+              onPress={() => router.push(ROUTES.SETTINGS.PRIVACY as never)}
             />
             <Divider />
             <MenuItem

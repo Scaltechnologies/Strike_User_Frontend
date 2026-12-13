@@ -31,7 +31,7 @@ import { userApi } from '@/api/user.api';
 import { useAuthStore } from '@/store/authStore';
 import { queryClient } from '@/providers/QueryProvider';
 import { notificationInboxKeys } from '@/hooks/useNotificationInbox';
-import { getNotificationDisplay } from '@/constants/notificationDisplay';
+import { resolveNotificationRoute } from '@/constants/notificationDisplay';
 import { storageService } from '@/services/storageService';
 import { useNotificationStore, type NotificationType } from '@/store/notificationStore';
 
@@ -233,9 +233,11 @@ type RemoteMessage = Parameters<Parameters<typeof onMessage>[1]>[0];
 // malformed in-app notification's actionUrl.
 function resolveDestination(message: RemoteMessage): string {
   const deepLink = message.data?.deepLink;
-  if (typeof deepLink === 'string' && deepLink.length > 0) return deepLink;
   const type = message.data?.type;
-  return getNotificationDisplay(typeof type === 'string' ? type : null).route;
+  return resolveNotificationRoute(
+    typeof type === 'string' ? type : null,
+    typeof deepLink === 'string' ? deepLink : null,
+  );
 }
 
 // A cold-start tap (app was fully terminated) resolves getInitialNotification()
@@ -300,7 +302,7 @@ export async function initRemoteMessaging() {
       }
       return;
     }
-    if (title) notify({ title, message: message.notification?.body });
+    if (title) notify({ title, message: message.notification?.body, route: resolveDestination(message) });
 
     // The backend already persisted this event's InAppNotification row before
     // FCM ever fired (dispatchInApp/dispatchPush run independently off the

@@ -29,9 +29,11 @@ export const ROUTES = {
     PRIVACY: '/legal/privacy' as const,
   },
   NOTIFICATIONS: '/notifications' as const,
+  SUBSCRIPTIONS: '/subscriptions' as const,
 
   SETTINGS: {
     NOTIFICATIONS: '/settings/notifications' as const,
+    PRIVACY: '/settings/privacy' as const,
   },
 } as const;
 

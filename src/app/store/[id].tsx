@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AlertCircle, ArrowLeft, UtensilsCrossed } from 'lucide-react-native';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -17,6 +18,7 @@ import { useStoreDetail, useStoreMenu } from '@/hooks/useStores';
 import { useStoreCards } from '@/hooks/useCards';
 import { StoreHeader } from '@/components/store/StoreHeader';
 import { StoreInfoSection } from '@/components/store/StoreInfoSection';
+import { StoreHighlights } from '@/components/store/StoreHighlights';
 import { AvailableCardsSection } from '@/components/store/AvailableCardsSection';
 import { CategoryTabs } from '@/components/store/CategoryTabs';
 import { StoreTabs, type StoreTab } from '@/components/store/StoreTabs';
@@ -102,7 +104,11 @@ function MenuSection({
         cat.items.length === 0 ? null : (
           <View key={cat.id}>
             {selectedId === null && categories.length > 1 ? (
-              <Text style={styles.catHeading}>{cat.name}</Text>
+              <View style={styles.catHeadingRow}>
+                <LinearGradient colors={['#FF7A45', '#D63527']} style={styles.catBar} />
+                <Text style={styles.catHeading} numberOfLines={1}>{cat.name}</Text>
+                <Text style={styles.catCount}>{cat.items.length} item{cat.items.length === 1 ? '' : 's'}</Text>
+              </View>
             ) : null}
             <View style={styles.menuCard}>
               {cat.items.map((item, idx) => (
@@ -131,7 +137,7 @@ export default function StoreDetailScreen() {
   const [menuSheetVisible, setMenuSheetVisible] = useState(false);
 
   // Scroll-aware top bar
-  const scrollY = useRef(new Animated.Value(0)).current;
+  const [scrollY] = useState(() => new Animated.Value(0));
   const titleOpacity = scrollY.interpolate({
     inputRange: [HEADER_FADE_OFFSET - 40, HEADER_FADE_OFFSET + 10],
     outputRange: [0, 1],
@@ -165,7 +171,7 @@ export default function StoreDetailScreen() {
     refetch: refetchMenu,
   } = useStoreMenu(id ?? '');
 
-  const { refetch: refetchCards } = useStoreCards(id ?? '');
+  const { data: storeCards, refetch: refetchCards } = useStoreCards(id ?? '');
 
   // Only the store query gates the whole screen — header/info only need
   // `store`, so they shouldn't wait on the menu query too. The menu query's
@@ -221,10 +227,19 @@ export default function StoreDetailScreen() {
     );
   }
 
-  const cats = categories ?? [];
+  // Only categories that actually have dishes are ever shown.
+  const cats = (categories ?? []).filter((c) => c.items.length > 0);
+  const menuCount = cats.reduce((n, c) => n + c.items.length, 0);
+  const cardsCount = (storeCards ?? []).filter((c) => c.isActive !== false).length;
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
+      {/* Soft warm glow behind the top of the page */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={['#FFE3D6', '#FFF1EB', C.bg]}
+        style={styles.bgGlow}
+      />
       {/* Top bar — back always visible; title fades in after scroll */}
       <TopBar
         title={store.name}
@@ -258,17 +273,23 @@ export default function StoreDetailScreen() {
 
         {/* [1] Timings + description + phone — wrapped in View so next index is stable */}
         <View>
+          <StoreHighlights categories={cats} cards={storeCards ?? []} />
           <StoreInfoSection store={store} />
         </View>
 
         {/* [2] Cards / Menu switcher — sticky */}
         <View onLayout={handleTabsLayout}>
-          <StoreTabs active={activeTab} onChange={setActiveTab} />
+          <StoreTabs
+            active={activeTab}
+            onChange={setActiveTab}
+            cardsCount={cardsCount}
+            menuCount={menuCount}
+          />
         </View>
 
         {/* [3] Tab content */}
         {activeTab === 'cards' ? (
-          <AvailableCardsSection storeId={id ?? ''} categories={cats} />
+          <AvailableCardsSection storeId={id ?? ''} categories={categories ?? []} />
         ) : (
           <>
             <CategoryTabs
@@ -400,22 +421,45 @@ const styles = StyleSheet.create({
     fontFamily: ManropeWeights.bold,
   },
 
+  bgGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 360,
+  },
+
   // Menu
-  catHeading: {
-    fontSize: 14,
-    fontWeight: '700',
-    fontFamily: ManropeWeights.bold,
-    color: C.primary,
+  catHeadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     marginHorizontal: 16,
-    marginTop: 20,
-    marginBottom: 6,
-    letterSpacing: -0.1,
+    marginTop: 22,
+    marginBottom: 4,
+  },
+  catBar: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+  },
+  catHeading: {
+    flex: 1,
+    fontSize: 15.5,
+    fontFamily: ManropeWeights.extraBold,
+    color: C.primary,
+    letterSpacing: -0.2,
+  },
+  catCount: {
+    fontSize: 12,
+    fontFamily: ManropeWeights.semiBold,
+    color: C.muted,
   },
   menuCard: {
     backgroundColor: C.surface,
     marginHorizontal: 16,
     marginTop: 8,
-    borderRadius: 16,
+    borderRadius: 20,
     overflow: 'hidden',
     ...Platform.select({
       ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8 },

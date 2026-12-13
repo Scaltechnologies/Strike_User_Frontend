@@ -161,15 +161,14 @@ export function CardOffersCarousel({ storeId }: Props) {
 }
 
 const styles = StyleSheet.create({
+  // Spacer under the store hero (the hero itself is the visual break).
   divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: C.border,
-    marginTop: 18,
-    marginBottom: 14,
+    height: 14,
   },
   wrap: {
     backgroundColor: C.accentSoft,
     borderRadius: 16,
+    marginBottom: 14,
     overflow: 'hidden',
   },
   page: {
