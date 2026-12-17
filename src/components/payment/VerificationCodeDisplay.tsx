@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import * as Haptics from 'expo-haptics';
+import { tapSuccess } from '@/utils/haptics';
 import { Check, Copy, KeyRound } from 'lucide-react-native';
 import { CC } from '@/components/cards/theme';
 import { ManropeWeights } from '@/constants/theme';
@@ -28,7 +28,7 @@ export function VerificationCodeDisplay({ code }: VerificationCodeDisplayProps) 
 
   async function handleCopy() {
     await Clipboard.setStringAsync(code);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    tapSuccess();
     setCopied(true);
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     timeoutRef.current = setTimeout(() => setCopied(false), COPIED_RESET_MS);

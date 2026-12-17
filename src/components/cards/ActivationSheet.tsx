@@ -12,7 +12,7 @@ import type { PaymentResponse, RazorpayCheckoutResult } from '@/types/payment';
 import type { MenuCategory } from '@/types/store';
 import type { Subscription } from '@/types/subscription';
 import { CARD_SHINE, getCardColorTheme } from '@/utils/cardColorTheme';
-import * as Haptics from 'expo-haptics';
+import { tapMedium, tapSelect } from '@/utils/haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import {
@@ -187,11 +187,11 @@ function PaymentMethodSegment({
   }));
 
   function selectOnline() {
-    if (selected !== 'ONLINE') void Haptics.selectionAsync();
+    if (selected !== 'ONLINE') tapSelect();
     onSelectOnline();
   }
   function selectStore() {
-    if (selected !== 'PAY_AT_STORE') void Haptics.selectionAsync();
+    if (selected !== 'PAY_AT_STORE') tapSelect();
     onSelectStore();
   }
 
@@ -938,7 +938,7 @@ export function ActivationSheet({
                     ]}
                     onPress={() => {
                       if (busy) return;
-                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      tapMedium();
                       if (selectedMethod === 'ONLINE') {
                         void handlePay();
                       } else {

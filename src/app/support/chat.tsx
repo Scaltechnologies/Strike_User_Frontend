@@ -26,6 +26,7 @@ import {
 
 import { chatApi, type ChatMessage, type ChatView } from '@/api/chat.api';
 import { SUPPORT_FALLBACK, supportApi } from '@/api/support.api';
+import { supportStatus } from '@/utils/supportHours';
 import { ROUTES } from '@/constants/routes';
 import { ManropeWeights } from '@/constants/theme';
 import { useProfile } from '@/hooks/useProfile';
@@ -408,13 +409,21 @@ export default function SupportChatScreen() {
   const firstName = (profile.data?.name ?? '').trim().split(/\s+/)[0];
   const canSend = !!text.trim() || !!photo;
 
-  const subtitle = teamTyping ? null : teamOnline ? 'Online · replies in minutes' : (info.note || 'We usually reply within a few hours.');
+  const hours = supportStatus(info.schedule);
+  const subtitle = teamTyping
+    ? null
+    : teamOnline
+      ? 'Online · replies in minutes'
+      : hours && !hours.open && hours.backAt
+        ? `Away now · back ${hours.backAt}`
+        : (info.note || 'We usually reply within a few hours.');
+  const headerPhone = info.channels.call ? info.phone : '';
 
   // ── Signed out ────────────────────────────────────────────────────────────
   if (!signedIn) {
     return (
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-        <Header onBack={back} subtitle="Sign in to chat with us" typing={null} phone={info.phone} />
+        <Header onBack={back} subtitle="Sign in to chat with us" typing={null} phone={headerPhone} />
         <View style={styles.center}>
           <View style={styles.signInCard}>
             <LinearGradient colors={[C.accent, C.accent2]} style={styles.signInIcon}><LifeBuoy size={26} color="#FFFFFF" strokeWidth={2} /></LinearGradient>
@@ -431,7 +440,7 @@ export default function SupportChatScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <Header onBack={back} subtitle={subtitle} typing={teamTyping} online={teamOnline} phone={info.phone} />
+      <Header onBack={back} subtitle={subtitle} typing={teamTyping} online={teamOnline} phone={headerPhone} />
 
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.wall}>

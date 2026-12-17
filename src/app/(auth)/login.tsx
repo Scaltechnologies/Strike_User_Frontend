@@ -15,6 +15,8 @@ import { useRouter } from 'expo-router';
 
 import { KeyboardAvoidingScreen } from '@/components/ui/KeyboardAvoidingScreen';
 import { authService, getFirebaseAuthErrorMessage, toIndianE164 } from '@/services/authService';
+import { authApi } from '@/api/auth.api';
+import { useAuthStore } from '@/store/authStore';
 import { ROUTES } from '@/constants/routes';
 import { ManropeWeights } from '@/constants/theme';
 
@@ -23,6 +25,7 @@ const INDIA_PHONE_RE = /^[6-9]\d{9}$/;
 export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const setTokens = useAuthStore((s) => s.setTokens);
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -42,7 +45,13 @@ export default function LoginScreen() {
     setLoading(true);
     setError('');
     try {
-      await authService.sendOtp(toIndianE164(phone));
+      const result = await authService.sendOtp(toIndianE164(phone));
+      if (result.status === 'verified') {
+        // No SMS was sent, so there is no code to ask for — go straight in.
+        const res = await authApi.verifyFirebaseToken(result.idToken);
+        setTokens(res.token, res.refreshToken, String(res.userId));
+        return;
+      }
       router.push({
         pathname: ROUTES.AUTH.OTP,
         params: { phone },

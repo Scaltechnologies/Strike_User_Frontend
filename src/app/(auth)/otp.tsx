@@ -285,7 +285,13 @@ export default function OtpScreen() {
     setResendLoading(true);
     setError('');
     try {
-      await authService.sendOtp(toIndianE164(phone));
+      const result = await authService.sendOtp(toIndianE164(phone), true);
+      if (result.status === 'verified') {
+        // No SMS was sent, so there is no code to ask for — go straight in.
+        const res = await authApi.verifyFirebaseToken(result.idToken);
+        setTokens(res.token, res.refreshToken, String(res.userId));
+        return;
+      }
       setOtp('');
       setCountdown(RESEND_SECONDS);
       setCanResend(false);

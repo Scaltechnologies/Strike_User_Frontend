@@ -5,9 +5,17 @@
 // ID token back from confirmOtp() and hand that to authApi.verifyFirebaseToken,
 // which exchanges it for the app's own JWT/refresh token pair.
 
+import axios from 'axios';
 import { LogBox } from 'react-native';
-import { getAuth, signInWithPhoneNumber, getIdToken, signOut } from '@react-native-firebase/auth';
-import type { ConfirmationResult } from '@react-native-firebase/auth';
+import {
+  getAuth,
+  getIdToken,
+  PhoneAuthProvider,
+  signInWithCredential,
+  signOut,
+  verifyPhoneNumber,
+} from '@react-native-firebase/auth';
+import type { User } from '@react-native-firebase/auth';
 
 // Firebase auth errors below are always caught and surfaced as friendly UI
 // copy (see login.tsx / otp.tsx's FIREBASE_ERROR_MESSAGES maps) — they're
@@ -40,92 +48,124 @@ function toFirebaseAuthError(err: unknown): FirebaseAuthError {
   return new FirebaseAuthError(code, message);
 }
 
-// Not serializable — kept in module scope rather than passed through
-// router params between login.tsx and otp.tsx.
-let confirmation: ConfirmationResult | null = null;
-let requestedPhone: string | null = null;
+// ── Why verifyPhoneNumber() and not signInWithPhoneNumber() ────────────────
+// On Android, when the SIM is in this same phone, Google Play services reads the
+// SMS itself. With signInWithPhoneNumber() the native library then signs the user
+// in on its own, before anything is typed — so whatever code was typed next had to
+// be either ignored (a WRONG code got in) or rejected (the RIGHT code failed,
+// because the background sign-in had used it up).
+//
+// verifyPhoneNumber() only reports events and never signs in by itself. So:
+//   THE RULE — if an SMS was sent, the only way in is the typed code, checked by
+//   Firebase. Never accept "a Firebase user is already signed in" as proof.
 
-/** Android auto-verification (SMS Retriever / instant verification) signs the user in natively
- *  and consumes the verification session, so a later confirm() fails with session/code-expired.
- *  sendOtp() signs out any previous Firebase user first, so a matching currentUser here can only
- *  come from auto-verification of the number just requested. */
-function getAutoVerifiedUser() {
-  const user = getAuth().currentUser;
-  return user && requestedPhone && user.phoneNumber === requestedPhone ? user : null;
+/** Android's SMS auto-retrieval window, in seconds (Firebase's own default range). */
+const AUTO_RETRIEVAL_SECONDS = 60;
+/** Safety net if the native side never answers, so the button can't spin forever. */
+const SEND_TIMEOUT_MS = 60_000;
+
+/** One SMS that was sent, and what it takes to verify it. */
+interface OtpSession {
+  phone: string;
+  verificationId: string;
+  /** Set once Firebase accepted `code`. A code works only once, so if our own server call fails
+   *  afterwards, retyping the SAME code reuses this user; any other code is still wrong. */
+  accepted: { code: string; user: User } | null;
 }
 
-// ============================================================================
-// TEMPORARY DIAGNOSTIC LOGGING — added solely to pin down why real-user Phone
-// Auth OTPs resolve "successfully" but no SMS is ever delivered. Logs only
-// presence/booleans/error codes/masked numbers — never OTPs, ID tokens,
-// refresh tokens, verificationIds, or full phone numbers. Remove once the
-// root cause is found and fixed.
-// ============================================================================
-const DIAG = '[OTP-DIAG]';
+// Not serializable — kept in module scope rather than passed through
+// router params between login.tsx and otp.tsx.
+let session: OtpSession | null = null;
+// Bumped on every send, so late events from an older request are ignored.
+let sendGeneration = 0;
 
-/** Keeps country code + last 2 digits only, e.g. "+9198*******10". Never logs the full number. */
-function maskPhone(phone: string): string {
-  if (phone.length <= 6) return '***';
-  return `${phone.slice(0, 4)}${'*'.repeat(phone.length - 6)}${phone.slice(-2)}`;
+/** 'sent': an SMS is on its way, ask for the code.
+ *  'verified': Google confirmed this phone's own SIM WITHOUT sending any SMS ("instant
+ *  verification", Android only) — there is no code to ask for, so finish signing in. */
+export type SendOtpResult = { status: 'sent' } | { status: 'verified'; idToken: string };
+
+async function idTokenFor(user: User, phone: string): Promise<string> {
+  if (user.phoneNumber !== phone) {
+    throw new FirebaseAuthError('auth/session-expired', 'Verified number does not match the requested one.');
+  }
+  return getIdToken(user);
+}
+
+/** Resolves with the SMS's verificationId, or null when the number was verified with no SMS. */
+function requestSms(phone: string, forceResend: boolean, generation: number): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new FirebaseAuthError('auth/send-timeout', 'No answer from the OTP service.')),
+      SEND_TIMEOUT_MS,
+    );
+    const finish = (done: () => void) => { clearTimeout(timer); done(); };
+
+    try {
+      verifyPhoneNumber(getAuth(), phone, AUTO_RETRIEVAL_SECONDS, forceResend).on('state_changed', (snapshot) => {
+        if (generation !== sendGeneration) {
+          finish(() => reject(new FirebaseAuthError('auth/session-expired', 'Replaced by a newer request.')));
+          return;
+        }
+        // Only the first resolve/reject counts, so once 'sent' arrives a later 'verified'
+        // (Android read the SMS) changes nothing — the code still has to be typed.
+        if (snapshot.state === 'error') {
+          finish(() => reject(snapshot.error));
+        } else if (snapshot.state === 'verified' && !/^\d{6}$/.test(snapshot.code ?? '')) {
+          finish(() => resolve(null));
+        } else if (snapshot.verificationId) {
+          finish(() => resolve(snapshot.verificationId));
+        }
+      });
+    } catch (err) {
+      finish(() => reject(err));
+    }
+  });
 }
 
 export const authService = {
-  async sendOtp(fullPhoneNumber: string): Promise<void> {
-    console.log(DIAG, 'OTP request started. mobile =', maskPhone(fullPhoneNumber));
+  /** @param forceResend true for "Resend OTP" — otherwise Firebase may skip sending a second SMS. */
+  async sendOtp(fullPhoneNumber: string, forceResend = false): Promise<SendOtpResult> {
+    const generation = ++sendGeneration;
     try {
-      console.log(DIAG, 'signInWithPhoneNumber() invocation started');
-      // Reassigning module-scoped `confirmation` here is what makes resend correct: a fresh call
-      // (initial send or resend) always replaces whatever session was previously active, so there
-      // is never more than one live confirmation session and confirmOtp() always checks against
-      // the most recent one.
+      // The app's session is our own JWT, never Firebase's — drop any leftover Firebase user.
       if (getAuth().currentUser) await signOut(getAuth());
-      requestedPhone = fullPhoneNumber;
-      const result = await signInWithPhoneNumber(getAuth(), fullPhoneNumber);
-      confirmation = result;
-      console.log(
-        DIAG,
-        'signInWithPhoneNumber() resolved. gotConfirmationResult =', !!result,
-        '| hasVerificationId =', !!result?.verificationId,
-      );
+      const verificationId = await requestSms(fullPhoneNumber, forceResend, generation);
+      if (verificationId) {
+        // Replaces any earlier session, so only the newest SMS code is valid.
+        session = { phone: fullPhoneNumber, verificationId, accepted: null };
+        return { status: 'sent' };
+      }
+      session = null;
+      // A null id makes the native side use the credential it was just handed by Google.
+      const cached = PhoneAuthProvider.credential(null as unknown as string, null as unknown as string);
+      const { user } = await signInWithCredential(getAuth(), cached);
+      return { status: 'verified', idToken: await idTokenFor(user, fullPhoneNumber) };
     } catch (err) {
-      const mapped = toFirebaseAuthError(err);
-      console.log(DIAG, 'signInWithPhoneNumber() threw. code =', mapped.code, '| message =', mapped.message);
-      throw mapped;
+      throw err instanceof FirebaseAuthError ? err : toFirebaseAuthError(err);
     }
   },
 
+  /** Checks the typed code with Firebase and returns an ID token. Throws on any wrong code. */
   async confirmOtp(code: string): Promise<string> {
-    console.log(DIAG, 'OTP verification stage started. hasActiveConfirmation =', !!confirmation);
-    const autoUser = getAutoVerifiedUser();
-    if (autoUser) {
-      console.log(DIAG, 'Already auto-verified by Android — skipping confirm()');
-      return getIdToken(autoUser);
-    }
-    if (!confirmation) {
-      throw new FirebaseAuthError(
-        'auth/session-expired',
-        'OTP session expired. Please resend the code.',
-      );
+    const current = session;
+    if (!current) {
+      throw new FirebaseAuthError('auth/session-expired', 'OTP session expired. Please resend the code.');
     }
     try {
-      const credential = await confirmation.confirm(code);
-      console.log(DIAG, 'confirmation.confirm() resolved. gotCredential =', !!credential);
-      if (!credential) {
-        throw new FirebaseAuthError('auth/invalid-verification-code', 'Invalid OTP. Please try again.');
+      if (current.accepted) {
+        if (current.accepted.code !== code) {
+          throw new FirebaseAuthError('auth/invalid-verification-code', 'Invalid OTP. Please try again.');
+        }
+        return await idTokenFor(current.accepted.user, current.phone);
       }
-      const idToken = await getIdToken(credential.user);
-      console.log(DIAG, 'Verification succeeded. gotIdToken =', !!idToken);
-      return idToken;
+      const { user } = await signInWithCredential(
+        getAuth(),
+        PhoneAuthProvider.credential(current.verificationId, code),
+      );
+      current.accepted = { code, user };
+      return await idTokenFor(user, current.phone);
     } catch (err) {
-      // Auto-verification can land while confirm() is in flight — the user is already signed in.
-      const lateAutoUser = getAutoVerifiedUser();
-      if (lateAutoUser) {
-        console.log(DIAG, 'confirm() failed but Android auto-verified — using that session');
-        return getIdToken(lateAutoUser);
-      }
-      const mapped = err instanceof FirebaseAuthError ? err : toFirebaseAuthError(err);
-      console.log(DIAG, 'Verification failed. code =', mapped.code);
-      throw mapped;
+      throw err instanceof FirebaseAuthError ? err : toFirebaseAuthError(err);
     }
   },
 };
@@ -146,6 +186,7 @@ const FIREBASE_ERROR_MESSAGES: Record<string, string> = {
   'auth/invalid-app-credential': 'This device could not be verified. Please update the app and try again.',
   'auth/invalid-verification-code': 'The OTP is incorrect. Please try again.',
   'auth/code-expired': 'This OTP has expired. Please request a new OTP.',
+  'auth/send-timeout': 'Could not send the OTP. Please check your connection and try again.',
   'auth/session-expired': 'Your verification session has expired. Please request a new OTP.',
 };
 
@@ -157,6 +198,11 @@ const DEFAULT_AUTH_ERROR_MESSAGE = 'Something went wrong. Please try again.';
 export function getFirebaseAuthErrorMessage(err: unknown): string {
   if (err instanceof FirebaseAuthError) {
     return FIREBASE_ERROR_MESSAGES[err.code] ?? DEFAULT_AUTH_ERROR_MESSAGE;
+  }
+  // Our own server's answer when exchanging the token (e.g. a banned account).
+  if (axios.isAxiosError<{ message?: string }>(err)) {
+    return err.response?.data?.message
+      ?? (err.response ? DEFAULT_AUTH_ERROR_MESSAGE : FIREBASE_ERROR_MESSAGES['auth/network-request-failed']);
   }
   return DEFAULT_AUTH_ERROR_MESSAGE;
 }

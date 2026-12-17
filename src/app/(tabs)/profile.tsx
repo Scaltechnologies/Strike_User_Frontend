@@ -14,6 +14,10 @@ import {
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import Constants from 'expo-constants';
+import { useQuery } from '@tanstack/react-query';
+import { SUPPORT_FALLBACK, supportApi } from '@/api/support.api';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Bell,
@@ -23,6 +27,7 @@ import {
   Edit2,
   FileText,
   HelpCircle,
+  Heart,
   History,
   Image as ImageIcon,
   Lock,
@@ -200,6 +205,59 @@ function Divider() {
 }
 
 // ── Menu Item ──────────────────────────────────────────────────────────────────
+
+// ── Brand footer ──────────────────────────────────────────────────────────────
+
+function BrandFooter() {
+  const version = Constants.expoConfig?.version ?? '1.0.0';
+  const [glow] = useState(() => new Animated.Value(0));
+  const [float] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(glow, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(glow, { toValue: 0, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    const bob = Animated.loop(
+      Animated.sequence([
+        Animated.timing(float, { toValue: 1, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(float, { toValue: 0, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    pulse.start();
+    bob.start();
+    return () => { pulse.stop(); bob.stop(); };
+  }, [glow, float]);
+
+  const haloScale = glow.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.25] });
+  const haloOpacity = glow.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0] });
+  const lift = float.interpolate({ inputRange: [0, 1], outputRange: [0, -4] });
+
+  return (
+    <View style={styles.brand} accessible accessibilityLabel={`Strike, version ${version}`}>
+      <View style={styles.brandMarkWrap}>
+        <Animated.View style={[styles.brandHalo, { opacity: haloOpacity, transform: [{ scale: haloScale }] }]} />
+        <Animated.View style={{ transform: [{ translateY: lift }] }}>
+          <Image source={require('@/assets/images/logo.png')} style={styles.brandMark} contentFit="cover" />
+        </Animated.View>
+      </View>
+      <Text style={styles.brandName}>STRIKE</Text>
+      <Text style={styles.brandTagline}>Your favourite stores, one tap away</Text>
+      <View style={styles.brandMeta}>
+        <LinearGradient colors={['#FF8A00', C.accent]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.brandPill}>
+          <Text style={styles.brandPillText}>v{version}</Text>
+        </LinearGradient>
+        <View style={styles.brandMadeRow}>
+          <Text style={styles.brandMade}>Made with</Text>
+          <Heart size={11} color={C.accent} fill={C.accent} strokeWidth={0} />
+          <Text style={styles.brandMade}>in India</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
 
 function MenuItem({
   icon, iconBg, label, sub, onPress, badge, badgeNew = false, danger = false, disabled = false,
@@ -583,6 +641,18 @@ function LogoutSuccessOverlay({ visible }: { visible: boolean }) {
 export default function ProfileScreen() {
   const router = useRouter();
   const chatUnread = useChatUnread().data?.unread ?? 0;
+  const support = useQuery({ queryKey: ['app-support'], queryFn: supportApi.get, staleTime: 5 * 60_000 }).data ?? SUPPORT_FALLBACK;
+  const supportSub = (() => {
+    const ways = [
+      support.channels.chat && 'Chat with us',
+      support.channels.call && !!support.phone && 'call',
+      support.channels.whatsapp && !!support.whatsapp && 'WhatsApp',
+      support.channels.email && !!support.email && 'email',
+    ].filter(Boolean) as string[];
+    if (ways.length === 0) return 'FAQs and answers to common questions';
+    const first = ways[0][0].toUpperCase() + ways[0].slice(1);
+    return [first, ...ways.slice(1)].join(', ') + ' and FAQs';
+  })();
   const { userId, clearAuth } = useAuthStore();
 
   const { data: profile, isLoading: profileLoading, error: profileError } = useProfile();
@@ -804,7 +874,7 @@ export default function ProfileScreen() {
               icon={<HelpCircle size={17} color="#B45309" strokeWidth={1.9} />}
               iconBg="#FFFBEB"
               label="Help & Support"
-              sub="Chat with us, call, WhatsApp, email and FAQs"
+              sub={supportSub}
               badge={chatUnread > 0 ? `${chatUnread} new` : undefined}
               badgeNew
               onPress={() => router.push(ROUTES.SUPPORT as never)}
@@ -853,7 +923,7 @@ export default function ProfileScreen() {
 
         {/* ── Version ── */}
         <FadeInView delay={220}>
-          <Text style={styles.version}>Cardz  ·  v1.0.0</Text>
+          <BrandFooter />
         </FadeInView>
       </ScrollView>
 
@@ -1114,14 +1184,20 @@ const styles = StyleSheet.create({
     marginLeft: 66,
   },
 
-  version: {
-    textAlign: 'center',
-    fontSize: 12,
-    color: C.muted,
-    marginTop: 32,
-    letterSpacing: 0.2,
-    fontFamily: ManropeWeights.regular,
+  brand: { alignItems: 'center', marginTop: 36, marginBottom: 8 },
+  brandMarkWrap: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
+  brandHalo: { position: 'absolute', width: 64, height: 64, borderRadius: 20, backgroundColor: C.accent },
+  brandMark: {
+    width: 52, height: 52, borderRadius: 15,
+    shadowColor: C.accent, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
   },
+  brandName: { marginTop: 12, fontSize: 17, letterSpacing: 5, color: C.primary, fontFamily: ManropeWeights.extraBold },
+  brandTagline: { marginTop: 4, fontSize: 12, color: C.secondary, fontFamily: ManropeWeights.medium },
+  brandMeta: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
+  brandPill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
+  brandPillText: { fontSize: 11, color: '#FFFFFF', letterSpacing: 0.4, fontFamily: ManropeWeights.bold },
+  brandMadeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  brandMade: { fontSize: 11, color: C.muted, fontFamily: ManropeWeights.medium },
 
   // ── Photo Sheet ──
   photoSheet: {

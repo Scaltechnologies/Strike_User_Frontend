@@ -1,32 +1,40 @@
-// Thin, crash-safe wrapper around expo-haptics — the one place haptic
-// feedback is triggered from, so every screen uses the same light-touch
-// vocabulary instead of picking its own intensity. Haptics can throw on
-// devices/simulators without a vibration engine, so every call is fired
-// and forgotten.
+// The one place tap feedback is triggered from. Vibrations are switched OFF
+// app-wide (customers found a buzz on every tap irritating), so these are
+// deliberately no-ops — screens keep calling them, nothing vibrates.
+//
+// To bring vibration back later, set HAPTICS_ENABLED to true. Do not call
+// expo-haptics directly from screens; always go through these helpers.
 
 import * as Haptics from 'expo-haptics';
 
+const HAPTICS_ENABLED = false;
+
+function fire(run: () => Promise<void>): void {
+  if (!HAPTICS_ENABLED) return;
+  void run().catch(() => {});
+}
+
 /** Routine taps — nav items, list rows, card presses. */
 export function tapLight(): void {
-  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
 }
 
 /** Primary CTAs — Redeem Benefits, Activate Membership, confirming a purchase. */
 export function tapMedium(): void {
-  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  fire(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
 }
 
 /** A selection changing — segmented controls, tab switches, filter chips. */
 export function tapSelect(): void {
-  void Haptics.selectionAsync().catch(() => {});
+  fire(() => Haptics.selectionAsync());
 }
 
 /** An action just succeeded — redemption approved, purchase completed. */
 export function tapSuccess(): void {
-  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  fire(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
 }
 
 /** A destructive/blocking outcome — cancellation, rejection, error. */
 export function tapWarning(): void {
-  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+  fire(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning));
 }

@@ -5,7 +5,7 @@
 // the admin panel (Settings → Help & Support). Until that answers — or if it can't be reached —
 // the built-in contact details from constants/legal.ts are shown.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, LayoutAnimation, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text,
   TextInput, UIManager, View,
@@ -20,7 +20,7 @@ import {
   ArrowLeft, ChevronDown, ChevronRight, Clock, FileText, LifeBuoy, Mail, MessageCircle, MessagesSquare, Phone, Search, ShieldCheck, X,
 } from 'lucide-react-native';
 
-import { SUPPORT_FALLBACK, supportApi, type SupportFaq } from '@/api/support.api';
+import { SUPPORT_FALLBACK, supportApi, type SupportFaq, type SupportSchedule } from '@/api/support.api';
 import { FadeInView } from '@/components/ui/FadeInView';
 import { ROUTES } from '@/constants/routes';
 import { ManropeWeights } from '@/constants/theme';
@@ -28,6 +28,7 @@ import { useChatUnread } from '@/hooks/useSupportChat';
 import { notify } from '@/services/notificationService';
 import { useAuthStore } from '@/store/authStore';
 import { tapLight, tapSelect } from '@/utils/haptics';
+import { DAY_LABEL, DAY_ORDER, prettyTime, supportStatus } from '@/utils/supportHours';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -93,6 +94,26 @@ function ContactRow({ icon, colors, label, value, hint, onPress, onLongPress }: 
   );
 }
 
+function HoursCard({ schedule, todayIdx }: { schedule: SupportSchedule; todayIdx: number }) {
+  const byDay = new Map(schedule.days.map((d) => [d.day, d]));
+  return (
+    <View style={[styles.card, styles.hoursCard]}>
+      {DAY_ORDER.map((day, i) => {
+        const d = byDay.get(day);
+        const today = i === todayIdx;
+        return (
+          <View key={day} style={[styles.hoursRow, today && styles.hoursRowToday]}>
+            <Text style={[styles.hoursDay, today && styles.hoursToday]}>{DAY_LABEL[day]}{today ? '  ·  Today' : ''}</Text>
+            <Text style={[styles.hoursTime, !d?.on && styles.hoursClosed, today && styles.hoursToday]}>
+              {d?.on ? `${prettyTime(d.open)} – ${prettyTime(d.close)}` : 'Closed'}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 function FaqItem({ faq, open, onToggle }: { faq: SupportFaq; open: boolean; onToggle: () => void }) {
   return (
     <View style={styles.faq}>
@@ -117,6 +138,18 @@ export default function SupportScreen() {
   const online = chat.data?.teamOnline ?? false;
   const [openIdx, setOpenIdx] = useState<number | null>(0);
   const [search, setSearch] = useState('');
+  // Re-check "open now" every minute while the screen is open.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const status = supportStatus(info.schedule, now);
+  const ch = info.channels;
+  const showCall = ch.call && !!info.phone;
+  const showWa = ch.whatsapp && !!info.whatsapp;
+  const showEmail = ch.email && !!info.email;
+  const contactRows = [showCall, showWa, showEmail].filter(Boolean).length;
 
   const faqs = useMemo(() => {
     const s = search.trim().toLowerCase();
@@ -152,7 +185,12 @@ export default function SupportScreen() {
             <View style={styles.heroIcon}><LifeBuoy size={26} color="#FFFFFF" strokeWidth={2} /></View>
             <Text style={styles.heroTitle}>We’re here to help</Text>
             <Text style={styles.heroText}>{info.note || 'Reach us any way you like — we’ll sort it out.'}</Text>
-            {!!info.hours && (
+            {status ? (
+              <View style={styles.heroPill}>
+                <View style={[styles.heroDot, { backgroundColor: status.open ? '#86EFAC' : 'rgba(255,255,255,0.6)' }]} />
+                <Text style={styles.heroPillText}>{status.label}</Text>
+              </View>
+            ) : !!info.hours && (
               <View style={styles.heroPill}>
                 <Clock size={12} color="#FFFFFF" strokeWidth={2.2} />
                 <Text style={styles.heroPillText}>{info.hours}</Text>
@@ -161,6 +199,7 @@ export default function SupportScreen() {
           </LinearGradient>
         </FadeInView>
 
+        {ch.chat && (
         <FadeInView delay={50}>
           <Pressable
             onPress={() => { tapSelect(); router.push(ROUTES.SUPPORT_CHAT as never); }}
@@ -177,7 +216,7 @@ export default function SupportScreen() {
             <View style={styles.flex}>
               <Text style={styles.chatTitle}>Chat with us</Text>
               <Text style={[styles.chatSub, online && styles.chatSubOnline]} numberOfLines={2}>
-                {!signedIn ? 'Sign in and message the Strike team right here' : online ? 'We’re online now · replies in minutes' : 'Message us in the app — we’ll reply right here'}
+                {!signedIn ? 'Sign in and message the Strike team right here' : online ? 'We’re online now · replies in minutes' : status && !status.open && status.backAt ? `We’re away · we’ll reply from ${status.backAt}` : 'Message us in the app — we’ll reply right here'}
               </Text>
             </View>
             {unread > 0 ? (
@@ -187,19 +226,21 @@ export default function SupportScreen() {
             )}
           </Pressable>
         </FadeInView>
+        )}
 
+        {contactRows > 0 && (
         <FadeInView delay={80}>
           <Text style={styles.sectionTitle}>Contact us</Text>
           <View style={styles.card}>
-            {!!info.phone && (
+            {showCall && (
               <ContactRow
                 icon={<Phone size={18} color="#FFFFFF" strokeWidth={2} />} colors={['#38BDF8', '#4F46E5']}
                 label="Call us" value={pretty(info.phone)} hint="Opens your phone app. Long-press to copy."
                 onPress={() => void open(`tel:+91${info.phone}`)} onLongPress={() => void copy('Phone number', `+91${info.phone}`)}
               />
             )}
-            {!!info.phone && (!!info.whatsapp || !!info.email) && <View style={styles.divider} />}
-            {!!info.whatsapp && (
+            {showCall && (showWa || showEmail) && <View style={styles.divider} />}
+            {showWa && (
               <ContactRow
                 icon={<MessageCircle size={18} color="#FFFFFF" strokeWidth={2} />} colors={['#34D399', '#16A34A']}
                 label="Chat on WhatsApp" value={pretty(info.whatsapp)} hint="Opens WhatsApp. Long-press to copy."
@@ -207,8 +248,8 @@ export default function SupportScreen() {
                 onLongPress={() => void copy('WhatsApp number', `+91${info.whatsapp}`)}
               />
             )}
-            {!!info.whatsapp && !!info.email && <View style={styles.divider} />}
-            {!!info.email && (
+            {showWa && showEmail && <View style={styles.divider} />}
+            {showEmail && (
               <ContactRow
                 icon={<Mail size={18} color="#FFFFFF" strokeWidth={2} />} colors={[C.accent, C.accent2]}
                 label="Email us" value={info.email} hint="Opens your email app. Long-press to copy."
@@ -219,6 +260,15 @@ export default function SupportScreen() {
           </View>
           <Text style={styles.tip}>Tip: long-press any option to copy it.</Text>
         </FadeInView>
+        )}
+
+        {!!info.schedule && !info.schedule.alwaysOpen && (
+          <FadeInView delay={120}>
+            <Text style={styles.sectionTitle}>Support hours</Text>
+            <HoursCard schedule={info.schedule} todayIdx={status?.todayIdx ?? -1} />
+            <Text style={styles.tip}>All times are India time.</Text>
+          </FadeInView>
+        )}
 
         <FadeInView delay={160}>
           <Text style={styles.sectionTitle}>Common questions</Text>
@@ -226,7 +276,7 @@ export default function SupportScreen() {
             <View style={[styles.card, styles.loading]}><ActivityIndicator color={C.accent} /></View>
           ) : info.faqs.length === 0 ? (
             <View style={[styles.card, styles.empty]}>
-              <Text style={styles.emptyText}>Have a question? Call, WhatsApp or email us and we’ll help right away.</Text>
+              <Text style={styles.emptyText}>Have a question? Reach us using the options above and we’ll help right away.</Text>
             </View>
           ) : (
             <>
@@ -300,6 +350,7 @@ const styles = StyleSheet.create({
     marginTop: 12, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5,
   },
+  heroDot: { width: 7, height: 7, borderRadius: 4 },
   heroPillText: { fontSize: 11, fontFamily: ManropeWeights.semiBold, color: '#FFFFFF' },
 
   chatCard: {
@@ -323,6 +374,14 @@ const styles = StyleSheet.create({
   contactLabel: { fontSize: 15, fontFamily: ManropeWeights.bold, color: C.primary },
   contactValue: { marginTop: 2, fontSize: 13, fontFamily: ManropeWeights.medium, color: C.secondary },
   tip: { marginTop: 8, marginLeft: 4, fontSize: 11, fontFamily: ManropeWeights.medium, color: C.muted },
+
+  hoursCard: { paddingVertical: 6 },
+  hoursRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 9, marginHorizontal: 6, borderRadius: 12 },
+  hoursRowToday: { backgroundColor: '#FEF2EF' },
+  hoursDay: { fontSize: 13.5, fontFamily: ManropeWeights.medium, color: C.secondary },
+  hoursTime: { fontSize: 13.5, fontFamily: ManropeWeights.semiBold, color: C.primary },
+  hoursClosed: { color: C.muted, fontFamily: ManropeWeights.medium },
+  hoursToday: { color: C.accent, fontFamily: ManropeWeights.bold },
 
   search: {
     flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.surface, borderRadius: 14,

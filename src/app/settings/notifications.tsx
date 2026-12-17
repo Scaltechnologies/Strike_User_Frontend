@@ -216,7 +216,7 @@ export default function NotificationsSettingsScreen() {
           <View style={styles.warnCard}>
             <AlertTriangle size={16} color={C.warnText} strokeWidth={2.2} />
             <Text style={styles.warnText}>
-              You've turned off notifications for Cardz in system Settings. Enable them there to
+              You've turned off notifications for Strike in system Settings. Enable them there to
               receive alerts.
             </Text>
             <Pressable style={styles.warnBtn} onPress={openSettings}>
@@ -273,7 +273,7 @@ export default function NotificationsSettingsScreen() {
 
         <Text style={styles.footnote}>
           You can change this anytime. Turning notifications off here also stops the sound and
-          in-app alerts Cardz shows for redemption updates.
+          in-app alerts Strike shows for redemption updates.
         </Text>
       </View>
     </SafeAreaView>
